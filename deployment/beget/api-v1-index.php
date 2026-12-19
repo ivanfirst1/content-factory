@@ -81,6 +81,7 @@ try {
     if ($route === '//') $route = '/';
     require_once __DIR__ . '/github_actions_dispatch.php';
     require __DIR__ . '/worker_payload_handler.php';
+    require __DIR__ . '/worker_asset_upload_handler.php';
     $data = in_array($method,['POST','PATCH','DELETE'],true) ? body() : [];
 
     if ($route === '/health' && $method === 'GET') {
