@@ -9,19 +9,22 @@ This patch is for the existing PHP API on Beget. It is not a database migration 
 - job_steps: unique (job_id, step_key); statuses pending, running, succeeded, failed, skipped.
 - assets: job UUID, kind/status/relative_path metadata.
 - publications: job UUID, platform/account, status draft/queued/publishing/published/failed.
-- webhook_events: unique event_key; statuses pending/processing/processed/failed; payload_json and processing timestamps.
+- webhook_events: unique event_key; the integrated callback uses only event_key, event_type and processed_at.
+
+## Integrated API candidate
+`api-v1-index.php` is a complete candidate based on the supplied current API source. It preserves auth, CORS, sessions, CSRF and existing routes, and wires in the worker payload handler and dispatch helper. It is a review artifact only; it does not replace the live Beget API automatically.
 
 ## Webhook handler
-github_webhook_handler.php is a replacement for the current /webhooks/github route block. It:
+The integrated candidate replaces the current `/webhooks/github` route block. It:
 1. Verifies HMAC before writing.
 2. Validates event key, job UUID and allowed job status.
 3. Locks and verifies the job before inserting the event.
 4. Writes webhook_events and updates jobs in one transaction.
 5. Makes repeated event keys idempotent.
-6. Prevents late running events from regressing terminal jobs.
+6. Prevents late events from regressing terminal jobs.
 
-## Not yet connected
-POST /jobs still only creates a queued job. Existing workflows do not yet share a generic input contract: generate-batch.yml expects start_date/num_days/format/project; generate-horoscope-video.yml expects a horoscope project and a limited format. Do not dispatch production jobs until a dedicated workflow and callback contract are implemented and tested against the actual Python pipeline.
+## Job dispatch
+POST /jobs validates the project config, inserts the job, then dispatches `run-platform-job.yml` with only the job UUID. Beget `private/config.php` must define `github.actions_token`, `github.repository`, and `github.workflow_ref`. The project config must include `project.folder` pointing to an existing `projects/<folder>` directory and real prompt files under it. This workflow currently creates one video per job (`days=1`).
 
 ## Safety
 - Never import the supplied SQL export; it contains DROP TABLE statements and some INSERT data.
