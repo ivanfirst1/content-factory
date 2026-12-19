@@ -157,6 +157,24 @@ class ProjectConfig(ConfigNode):
     """Project configuration with helpers for loading and normalization."""
 
     @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ProjectConfig":
+        """Build a project config from an authenticated API payload."""
+        if not isinstance(data, dict) or not data:
+            raise ValueError("Project config must be a non-empty object")
+        raw = dict(data)
+        shared_path = _repo_root() / "config" / "shared.yaml"
+        if shared_path.exists():
+            if yaml is None:
+                raise ModuleNotFoundError("PyYAML is required to load config/shared.yaml")
+            shared = yaml.safe_load(shared_path.read_text(encoding="utf-8")) or {}
+            if isinstance(shared, dict):
+                raw = _deep_merge(shared, raw)
+        project = raw.get("project")
+        if not isinstance(project, dict) or not project.get("name"):
+            raise ValueError("Project config must contain project.name")
+        return cls(raw)
+
+    @classmethod
     def load(cls, config_path: str) -> "ProjectConfig":
         path = Path(config_path)
         if not path.is_absolute():

@@ -12,6 +12,24 @@ from core.utils.model_router import get_router
 
 logger = logging.getLogger(__name__)
 
+def _append_job_context(prompt: str, config: ProjectConfig) -> str:
+    """Apply explicit per-job topic/options to every script-generation prompt."""
+    context = config.generation.get("job_context", {})
+    if not context:
+        return prompt
+    topic = str(context.get("topic", "") or "").strip()
+    options = context.get("options", {})
+    if hasattr(options, "to_dict"):
+        options = options.to_dict()
+    lines = ["\n\n**ПАРАМЕТРЫ ЭТОЙ ЗАДАЧИ**"]
+    if topic:
+        lines.append(f"Тема, которой нужно придерживаться: {topic}")
+    if isinstance(options, dict) and options:
+        lines.append("Дополнительные требования: " + json.dumps(options, ensure_ascii=False))
+    lines.append("Соблюдай эти параметры при создании сценария. Не подменяй тему общим шаблонным содержанием.")
+    return prompt + "\n".join(lines)
+
+
 # ==================== LENGTH VALIDATION CONSTANTS ====================
 
 MIN_SCRIPT_LENGTH = {
@@ -35,7 +53,14 @@ MAX_LENGTH_ATTEMPTS = 3
 
 def _read_project_prompt(project_name: str, relative_path: str) -> str:
     """Read prompt template from project directory."""
-    prompt_path = Path("projects") / project_name / relative_path
+    project_root = (Path("projects") / project_name).resolve()
+    prompt_path = (project_root / relative_path).resolve()
+    try:
+        prompt_path.relative_to(project_root)
+    except ValueError as exc:
+        raise ValueError("Prompt path must stay inside the configured project folder") from exc
+    if not prompt_path.is_file():
+        raise FileNotFoundError(f"Project prompt not found: {prompt_path}")
     return prompt_path.read_text(encoding="utf-8")
 
 
@@ -221,7 +246,7 @@ def generate_short(config: ProjectConfig, target_date: str = None, **kwargs) -> 
         logger.info(f"\n🔄 Attempt {attempt}/{MAX_LENGTH_ATTEMPTS} to generate shorts script")
         
         # Build prompt
-        prompt = _build_horoscope_prompt(config, target_date, "shorts", prompt_template)
+        prompt = _append_job_context(_build_horoscope_prompt(config, target_date, "shorts", prompt_template), config)
         
         try:
             # Generate with ModelRouter (automatic fallback + retry)
@@ -344,7 +369,7 @@ def generate_long_form(config: ProjectConfig, target_date: str = None, **kwargs)
     router = get_router(api_key)
     
     # Build prompt
-    prompt = _build_horoscope_prompt(config, target_date, "long_form", prompt_template)
+    prompt = _append_job_context(_build_horoscope_prompt(config, target_date, "long_form", prompt_template), config)
     
     # Generate
     script_dict = router.generate_json(task="script", prompt=prompt)
@@ -404,7 +429,7 @@ def generate_ad(config: ProjectConfig, product_id: str = None, target_date: str 
     router = get_router(api_key)
     
     # Build prompt
-    prompt = _build_horoscope_prompt(config, target_date, "ad", prompt_template)
+    prompt = _append_job_context(_build_horoscope_prompt(config, target_date, "ad", prompt_template), config)
     if product_id:
         prompt += f"\n\n**Product ID:** {product_id}"
     

@@ -1,0 +1,57 @@
+name: Content Factory - Run Platform Job
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "UUID of an existing queued job"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: content-factory-${{ inputs.job_id }}
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg imagemagick ghostscript fonts-dejavu-core libsm6 libxext6
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --prefer-binary -r requirements.txt
+      - name: Validate job ID
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+        run: |
+          python -c "import os,re; assert re.fullmatch(r'[a-fA-F0-9-]{36}',os.environ['JOB_ID']), 'Invalid job UUID'"
+      - name: Run generator
+        env:
+          CF_JOB_ID: ${{ inputs.job_id }}
+          CF_API_BASE_URL: ${{ vars.CF_API_BASE_URL }}
+          GOOGLE_AI_API_KEY: ${{ secrets.GOOGLE_AI_API_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          CF_WEBHOOK_SECRET: ${{ secrets.CF_WEBHOOK_SECRET }}
+        run: python scripts/run_platform_job.py
+      - name: Upload generated files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-factory-${{ inputs.job_id }}
+          path: |
+            output/videos/
+            output/scripts/
+            output/audio/
+            job-result.json
+          retention-days: 14
+          if-no-files-found: warn
