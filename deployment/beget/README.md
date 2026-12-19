@@ -12,7 +12,7 @@ This patch is for the existing PHP API on Beget. It is not a database migration 
 - webhook_events: unique event_key; the integrated callback uses only event_key, event_type and processed_at.
 
 ## Integrated API candidate
-`api-v1-index.php` is a complete candidate based on the supplied current API source. It preserves auth, CORS, sessions, CSRF and existing routes, and wires in the worker payload handler and dispatch helper. It is a review artifact only; it does not replace the live Beget API automatically. For deployment, back up the current `public_html/api/v1/index.php`, upload `api-v1-index.php` renamed to `index.php`, and place `github_actions_dispatch.php` plus `worker_payload_handler.php` beside it in the same `api/v1` directory. Do not upload the candidate until the private config and GitHub Actions secrets are prepared and a rollback copy exists.
+`api-v1-index.php` is a complete candidate based on the supplied current API source. It preserves auth, CORS, sessions, CSRF and existing routes, and wires in the worker payload handler and dispatch helper. It is a review artifact only; it does not replace the live Beget API automatically. For deployment, back up the current `public_html/api/v1/index.php`, upload `api-v1-index.php` renamed to `index.php`, and place `github_actions_dispatch.php`, `worker_payload_handler.php` and `worker_asset_upload_handler.php` beside it in the same `api/v1` directory. Do not upload the candidate until the private config and GitHub Actions secrets are prepared and a rollback copy exists.
 
 ## Webhook handler
 The integrated candidate replaces the current `/webhooks/github` route block. It:
@@ -30,4 +30,8 @@ POST /jobs validates the project config, inserts the job, then dispatches `run-p
 - Never import the supplied SQL export; it contains DROP TABLE statements and some INSERT data.
 - Do not overwrite the live API before staging tests and rollback preparation.
 - Keep private/config.php, database credentials, GitHub tokens and webhook secrets out of Git.
+- The runner streams the final MP4 to `POST /api/v1/worker/jobs/{uuid}/asset`. The handler validates a timestamped HMAC bound to the request path and SHA-256, checks the MP4 `ftyp` signature, and stores the file under `private/storage/content-factory/videos/{uuid}/video.mp4`, outside `public_html`.
+- The existing `assets` table is used with the confirmed columns `job_id`, `kind`, `status`, `filename`, `relative_path`, `mime_type`, `size_bytes`, `sha256`, and `metadata_json`. No migration is needed.
+- Authenticated owners download via `GET /api/v1/assets/{asset_id}/download`. Before deployment, verify that the Beget account can write to the private storage directory and that hosting/proxy limits permit uploads of the intended size (handler limit: 500 MB).
+- The API deliberately does not read the raw request body into memory for this upload route; the handler streams it to a temporary file for checksum validation.
 - No database schema changes are required for this handler.
