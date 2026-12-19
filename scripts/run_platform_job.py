@@ -15,6 +15,39 @@ def signed_get(path):
         with urlopen(req,timeout=30) as r: return json.loads(r.read())
     except HTTPError as e: raise RuntimeError(f"Worker payload API HTTP {e.code}: {e.read(1000).decode(errors='replace')}") from e
     except URLError as e: raise RuntimeError(f"Worker payload API connection failed: {e}") from e
+def upload_video(job_id, video_path):
+    """Stream the finished MP4 to private Beget storage using a body-bound HMAC."""
+    from urllib.parse import urlsplit
+    import http.client
+    if not SECRET: raise RuntimeError("CF_WEBHOOK_SECRET is not configured")
+    path=f"/api/v1/worker/jobs/{job_id}/asset"
+    digest=hashlib.sha256()
+    with open(video_path,"rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""): digest.update(chunk)
+    sha=digest.hexdigest(); ts=str(int(time.time()))
+    canonical=f"{ts}\\nPOST\\n{path}\\n{sha}\\n"
+    sig=hmac.new(SECRET.encode(),canonical.encode(),hashlib.sha256).hexdigest()
+    parsed=urlsplit(BASE)
+    conn=(http.client.HTTPSConnection(parsed.hostname,parsed.port or 443,timeout=120)
+          if parsed.scheme=="https" else http.client.HTTPConnection(parsed.hostname,parsed.port or 80,timeout=120))
+    try:
+        conn.putrequest("POST",path)
+        conn.putheader("Content-Type","video/mp4")
+        conn.putheader("Content-Length",str(Path(video_path).stat().st_size))
+        conn.putheader("X-CF-TIMESTAMP",ts); conn.putheader("X-CF-SHA256",sha); conn.putheader("X-CF-SIGNATURE",sig)
+        conn.endheaders()
+        with open(video_path,"rb") as f:
+            for chunk in iter(lambda:f.read(1024*1024),b""): conn.send(chunk)
+        response=conn.getresponse(); raw=response.read(4000)
+        if not 200<=response.status<300:
+            raise RuntimeError(f"Private video upload failed: HTTP {response.status}: {raw.decode(errors='replace')}")
+        payload=json.loads(raw)
+        if not payload.get("ok") or not isinstance(payload.get("asset"),dict):
+            raise RuntimeError("Private video upload returned an invalid response")
+        return payload["asset"]
+    finally:
+        conn.close()
+
 def callback(job_id,status,result=None,error=None):
     event={"event_id":str(uuid.uuid4()),"job_id":job_id,"status":status,"result":result,"error":error,
       "github_run_id":int(os.getenv("GITHUB_RUN_ID","0") or 0),
@@ -67,7 +100,8 @@ def main():
                 if not any(w.readframes(min(w.getnframes(),w.getframerate()*5))): raise RuntimeError(f"Audio track {name} is silent")
         video=Path(video_renderer.render(config=config,script=script,audio_map=audio,mode=fmt))
         if not video.is_file() or video.stat().st_size==0: raise RuntimeError("Renderer produced no video")
-        result={"project_slug":slug,"content_format":fmt,"orientation":orient,"date":target,"video_path":video.resolve().relative_to(Path.cwd().resolve()).as_posix(),"video_filename":video.name,"video_size_bytes":video.stat().st_size}
+        asset=upload_video(job_id,video)
+        result={"project_slug":slug,"content_format":fmt,"orientation":orient,"date":target,"video_path":video.resolve().relative_to(Path.cwd().resolve()).as_posix(),"video_filename":video.name,"video_size_bytes":video.stat().st_size,"asset":asset}
         Path("job-result.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf-8")
         callback(job_id,"succeeded",result=result); print(json.dumps(result,ensure_ascii=False)); return 0
     except Exception as e:
