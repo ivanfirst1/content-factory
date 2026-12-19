@@ -28,7 +28,9 @@ jobs:
           php -l deployment/beget/github_actions_dispatch.php
           php -l deployment/beget/worker_payload_handler.php
           php -l deployment/beget/worker_asset_upload_handler.php
-      - name: Check admin JavaScript syntax\n        run: node --check deployment/beget/admin/app.js\n      - name: Set up Python
+      - name: Check admin JavaScript syntax
+        run: node --check deployment/beget/admin/app.js
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
