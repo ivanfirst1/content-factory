@@ -12,7 +12,7 @@ This patch is for the existing PHP API on Beget. It is not a database migration 
 - webhook_events: unique event_key; the integrated callback uses only event_key, event_type and processed_at.
 
 ## Integrated API candidate
-`api-v1-index.php` is a complete candidate based on the supplied current API source. It preserves auth, CORS, sessions, CSRF and existing routes, and wires in the worker payload handler and dispatch helper. It is a review artifact only; it does not replace the live Beget API automatically.
+`api-v1-index.php` is a complete candidate based on the supplied current API source. It preserves auth, CORS, sessions, CSRF and existing routes, and wires in the worker payload handler and dispatch helper. It is a review artifact only; it does not replace the live Beget API automatically. For deployment, back up the current `public_html/api/v1/index.php`, upload `api-v1-index.php` renamed to `index.php`, and place `github_actions_dispatch.php` plus `worker_payload_handler.php` beside it in the same `api/v1` directory. Do not upload the candidate until the private config and GitHub Actions secrets are prepared and a rollback copy exists.
 
 ## Webhook handler
 The integrated candidate replaces the current `/webhooks/github` route block. It:
@@ -24,7 +24,7 @@ The integrated candidate replaces the current `/webhooks/github` route block. It
 6. Prevents late events from regressing terminal jobs.
 
 ## Job dispatch
-POST /jobs validates the project config, inserts the job, then dispatches `run-platform-job.yml` with only the job UUID. Beget `private/config.php` must define `github.actions_token`, `github.repository`, and `github.workflow_ref`. The project config must include `project.folder` pointing to an existing `projects/<folder>` directory and real prompt files under it. This workflow currently creates one video per job (`days=1`).
+POST /jobs validates the project config, inserts the job, then dispatches `run-platform-job.yml` with only the job UUID. Beget `private/config.php` must define `github.actions_token`, `github.repository`, and `github.workflow_ref`. The project config must include `project.folder` pointing to an existing `projects/<folder>` directory and real prompt files under it. This workflow currently creates one video per job (`days=1`). Set the GitHub repository variable `CF_API_BASE_URL` to `https://factory.ivanfirst.ru`, and configure Actions secrets `CF_WEBHOOK_SECRET` (same value as Beget `security.github_webhook_secret`) and `GOOGLE_AI_API_KEY`; `PIXABAY_API_KEY` is optional.
 
 ## Safety
 - Never import the supplied SQL export; it contains DROP TABLE statements and some INSERT data.
