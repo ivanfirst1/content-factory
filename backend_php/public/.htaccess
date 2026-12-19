@@ -1,0 +1,18 @@
+Options -Indexes
+RewriteEngine On
+
+# Do not expose private configuration or source files.
+<FilesMatch "^(\.env|config\.php|composer\.(json|lock))$">
+  Require all denied
+</FilesMatch>
+
+# Serve existing files directly; route API requests to index.php.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "same-origin"
+  Header always set X-Frame-Options "DENY"
+</IfModule>
