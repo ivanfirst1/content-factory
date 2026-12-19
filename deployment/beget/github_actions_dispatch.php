@@ -25,12 +25,23 @@ function cfDispatchPlatformJob(PDO $pdo, string $githubToken, string $repository
         throw new RuntimeException('Job is not queued or was already dispatched.');
     }
 
+    if (!function_exists('curl_init')) {
+        $fail = $pdo->prepare("UPDATE jobs SET status='failed',error_text=? WHERE id=? AND status='dispatching'");
+        $fail->execute(['PHP cURL extension is not available.', $jobId]);
+        throw new RuntimeException('PHP cURL extension is not available.');
+    }
+
     $url = 'https://api.github.com/repos/' . $repository . '/actions/workflows/run-platform-job.yml/dispatches';
     $payload = json_encode([
         'ref' => $ref,
         'inputs' => ['job_id' => $jobId],
     ], JSON_UNESCAPED_SLASHES);
     $ch = curl_init($url);
+    if ($ch === false) {
+        $fail = $pdo->prepare("UPDATE jobs SET status='failed',error_text=? WHERE id=? AND status='dispatching'");
+        $fail->execute(['Could not initialize GitHub HTTP client.', $jobId]);
+        throw new RuntimeException('Could not initialize GitHub HTTP client.');
+    }
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
         CURLOPT_POSTFIELDS => $payload,
