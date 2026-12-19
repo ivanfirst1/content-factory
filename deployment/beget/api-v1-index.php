@@ -196,6 +196,7 @@ try {
         if (!in_array($contentType,['shorts','short','long_form','longform','video','ad'],true)) respond(422,['ok'=>false,'error'=>['code'=>'VALIDATION','message'=>'Unsupported content_type.']]);
         if (in_array($contentType,['shorts','short'],true) && $format!=='VERTICAL') respond(422,['ok'=>false,'error'=>['code'=>'FORMAT_MISMATCH','message'=>'Shorts require VERTICAL format.']]);
         if (in_array($contentType,['long_form','longform','video'],true) && $format!=='HORIZONTAL') respond(422,['ok'=>false,'error'=>['code'=>'FORMAT_MISMATCH','message'=>'Long-form videos require HORIZONTAL format.']]);
+        if ($contentType==='ad' && $format!=='VERTICAL') respond(422,['ok'=>false,'error'=>['code'=>'FORMAT_MISMATCH','message'=>'Ads currently require VERTICAL format.']]);
         $input=['topic'=>substr((string)($data['topic']??''),0,500),'days'=>1,'content_type'=>$contentType,'target_date'=>(string)($data['target_date']??date('Y-m-d')),'options'=>$data['options']??new stdClass()];
         if (!preg_match('/^\\d{4}-\\d{2}-\\d{2}$/',$input['target_date'])) respond(422,['ok'=>false,'error'=>['code'=>'VALIDATION','message'=>'target_date must use YYYY-MM-DD.']]);
         $projectConfig=json_decode((string)$project['config_json'],true);
