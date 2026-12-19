@@ -1,0 +1,92 @@
+name: Content Factory - Run Platform Job
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "UUID from the jobs table"
+        required: true
+        type: string
+      project:
+        description: "Project slug"
+        required: true
+        type: string
+      format:
+        description: "Video format"
+        required: true
+        type: choice
+        options: [shorts, long_form, ad]
+      date:
+        description: "Target date (YYYY-MM-DD; empty means today)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: content-factory-\${{ inputs.job_id }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg imagemagick ghostscript fonts-dejavu-core libsm6 libxext6
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --prefer-binary -r requirements.txt
+      - name: Validate inputs
+        env:
+          JOB_ID: \${{ inputs.job_id }}
+          PROJECT: \${{ inputs.project }}
+          FORMAT: \${{ inputs.format }}
+          TARGET_DATE: \${{ inputs.date }}
+        run: |
+          python - <<'PY'
+          import os, re
+          from datetime import date
+          if not re.fullmatch(r"[a-fA-F0-9-]{36}", os.environ["JOB_ID"]):
+              raise SystemExit("Invalid job UUID")
+          if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", os.environ["PROJECT"]):
+              raise SystemExit("Invalid project slug")
+          if os.environ["FORMAT"] not in {"shorts", "long_form", "ad"}:
+              raise SystemExit("Invalid format")
+          if os.environ["TARGET_DATE"]:
+              date.fromisoformat(os.environ["TARGET_DATE"])
+          PY
+      - name: Run generator and report status
+        env:
+          CF_JOB_ID: \${{ inputs.job_id }}
+          CF_PROJECT: \${{ inputs.project }}
+          CF_FORMAT: \${{ inputs.format }}
+          CF_DATE: \${{ inputs.date }}
+          GOOGLE_AI_API_KEY: \${{ secrets.GOOGLE_AI_API_KEY }}
+          PIXABAY_API_KEY: \${{ secrets.PIXABAY_API_KEY }}
+          CF_WEBHOOK_SECRET: \${{ secrets.CF_WEBHOOK_SECRET }}
+        run: python scripts/run_platform_job.py
+      - name: Upload generated files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: content-factory-\${{ inputs.job_id }}
+          path: |
+            output/videos/
+            output/scripts/
+            output/audio/
+            job-result.json
+          retention-days: 14
+          if-no-files-found: warn
