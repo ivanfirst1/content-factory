@@ -22,8 +22,7 @@ on:
         default: 'youtube_horoscope'
         type: string
   
-  schedule:
-    - cron: '0 6 * * *'  # Daily 06:00 UTC = 09:00 MSK
+
 
 jobs:
   generate-video:
