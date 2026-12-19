@@ -56,7 +56,7 @@ if ($method === 'POST' && preg_match('#^/worker/jobs/([a-f0-9-]{36})/asset$#i', 
         $asset = $existing->fetch(PDO::FETCH_ASSOC);
         if ($asset) {
             if (hash_equals((string)$asset['sha256'], $actualHash)) {
-                respond(200, ['ok'=>true,'duplicate'=>true,'asset'=>['id'=>(int)$asset['id'],'sha256'=>$actualHash,'relative_path'=>$asset['relative_path']]]);
+                @unlink($tmp); respond(200, ['ok'=>true,'duplicate'=>true,'asset'=>['id'=>(int)$asset['id'],'sha256'=>$actualHash,'relative_path'=>$asset['relative_path'],'download_url'=>'/api/v1/assets/'.(int)$asset['id'].'/download']]);
             }
             respond(409, ['ok'=>false,'error'=>['code'=>'ASSET_ALREADY_EXISTS','message'=>'A different video is already registered for this job.']]);
         }
@@ -84,7 +84,7 @@ if ($method === 'POST' && preg_match('#^/worker/jobs/([a-f0-9-]{36})/asset$#i', 
             @unlink($absolute);
             throw $e;
         }
-        respond(201, ['ok'=>true,'asset'=>['id'=>$assetId,'job_id'=>$jobId,'kind'=>'video','status'=>'ready','filename'=>$filename,'relative_path'=>$relative,'mime_type'=>$mime,'size_bytes'=>$contentLength,'sha256'=>$actualHash]]);
+        respond(201, ['ok'=>true,'asset'=>['id'=>$assetId,'job_id'=>$jobId,'kind'=>'video','status'=>'ready','filename'=>$filename,'relative_path'=>$relative,'mime_type'=>$mime,'size_bytes'=>$contentLength,'sha256'=>$actualHash,'download_url'=>'/api/v1/assets/'.$assetId.'/download']]);
     } finally {
         if (is_file($tmp)) @unlink($tmp);
     }
