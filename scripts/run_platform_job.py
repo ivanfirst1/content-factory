@@ -38,6 +38,8 @@ def main():
         if not isinstance(cfg,dict) or not cfg: raise RuntimeError("Project config_json is empty")
         slug=str(project.get("slug",""))
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",slug): raise RuntimeError("Invalid project slug")
+        days=max(1,min(30,int(data.get("days") or 1)))
+        if days != 1: raise ValueError("This workflow currently generates one video per job; set days=1")
         content=str(data.get("content_type") or "shorts").lower(); orient=str(job.get("format") or "").upper()
         if content=="ad": fmt="ad"
         elif content in {"short","shorts"} and orient=="VERTICAL": fmt="shorts"
@@ -46,7 +48,9 @@ def main():
         target=str(data.get("target_date") or date.today().isoformat()); date.fromisoformat(target)
         from core.utils.config_loader import ProjectConfig
         from core.generators import script_generator,tts_generator,video_renderer
-        cfg.setdefault("project",{}).setdefault("folder",slug)
+        project_folder=str((cfg.get("project") or {}).get("folder") or "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}",project_folder): raise RuntimeError("Project config must specify a valid project.folder matching a repository folder")
+        if not (Path("projects")/project_folder).is_dir(): raise RuntimeError(f"Project prompt folder does not exist: projects/{project_folder}")
         config=ProjectConfig.from_dict(cfg)
         config._data.setdefault("generation",{}).setdefault("job_context",{}).update({"topic":str(data.get("topic") or "")[:500],"days":max(1,min(30,int(data.get("days") or 1))),"options":data.get("options") or {}})
         key=os.getenv("GOOGLE_AI_API_KEY","")
