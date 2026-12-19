@@ -53,7 +53,14 @@ MAX_LENGTH_ATTEMPTS = 3
 
 def _read_project_prompt(project_name: str, relative_path: str) -> str:
     """Read prompt template from project directory."""
-    prompt_path = Path("projects") / project_name / relative_path
+    project_root = (Path("projects") / project_name).resolve()
+    prompt_path = (project_root / relative_path).resolve()
+    try:
+        prompt_path.relative_to(project_root)
+    except ValueError as exc:
+        raise ValueError("Prompt path must stay inside the configured project folder") from exc
+    if not prompt_path.is_file():
+        raise FileNotFoundError(f"Project prompt not found: {prompt_path}")
     return prompt_path.read_text(encoding="utf-8")
 
 
