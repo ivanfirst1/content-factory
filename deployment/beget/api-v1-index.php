@@ -190,11 +190,18 @@ try {
         $q=$pdo->prepare('SELECT id,config_json FROM projects WHERE id=? AND owner_id=? AND status="active"'); $q->execute([$projectId,$user['id']]); $project=$q->fetch();
         if (!$project) respond(404,['ok'=>false,'error'=>['code'=>'PROJECT_NOT_FOUND','message'=>'Active project not found.']]);
         if (!in_array($mode,['PREDATOR','CHRISTIAN','HOROSCOPE','VITALITY','CUSTOM'],true) || !in_array($format,['VERTICAL','HORIZONTAL'],true) || !in_array($language,['RUSSIAN','ENGLISH'],true)) respond(422,['ok'=>false,'error'=>['code'=>'VALIDATION','message'=>'Invalid mode, format or language.']]);
-        $input=['topic'=>substr((string)($data['topic']??''),0,500),'days'=>max(1,min(30,(int)($data['days']??1))),'content_type'=>(string)($data['content_type']??'shorts'),'target_date'=>(string)($data['target_date']??date('Y-m-d')),'options'=>$data['options']??new stdClass()];
+        $days=max(1,min(30,(int)($data['days']??1)));
+        if ($days !== 1) respond(422,['ok'=>false,'error'=>['code'=>'UNSUPPORTED_DAYS','message'=>'This workflow currently creates one video per job. Set days to 1.']]);
+        $contentType=strtolower(trim((string)($data['content_type']??'shorts')));
+        if (!in_array($contentType,['shorts','short','long_form','longform','video','ad'],true)) respond(422,['ok'=>false,'error'=>['code'=>'VALIDATION','message'=>'Unsupported content_type.']]);
+        if (in_array($contentType,['shorts','short'],true) && $format!=='VERTICAL') respond(422,['ok'=>false,'error'=>['code'=>'FORMAT_MISMATCH','message'=>'Shorts require VERTICAL format.']]);
+        if (in_array($contentType,['long_form','longform','video'],true) && $format!=='HORIZONTAL') respond(422,['ok'=>false,'error'=>['code'=>'FORMAT_MISMATCH','message'=>'Long-form videos require HORIZONTAL format.']]);
+        $input=['topic'=>substr((string)($data['topic']??''),0,500),'days'=>1,'content_type'=>$contentType,'target_date'=>(string)($data['target_date']??date('Y-m-d')),'options'=>$data['options']??new stdClass()];
         if (!preg_match('/^\\d{4}-\\d{2}-\\d{2}$/',$input['target_date'])) respond(422,['ok'=>false,'error'=>['code'=>'VALIDATION','message'=>'target_date must use YYYY-MM-DD.']]);
         $projectConfig=json_decode((string)$project['config_json'],true);
-        if (!is_array($projectConfig) || empty($projectConfig['project']['name']) || empty($projectConfig['generation']['prompt_files'])) {
-            respond(422,['ok'=>false,'error'=>['code'=>'PROJECT_CONFIG_INVALID','message'=>'Project config must include project.name and generation.prompt_files.']]);
+        $projectFolder=is_array($projectConfig)?(string)($projectConfig['project']['folder']??''):'';
+        if (!is_array($projectConfig) || empty($projectConfig['project']['name']) || !preg_match('/^[A-Za-z0-9_-]{1,80}$/',$projectFolder) || empty($projectConfig['generation']['prompt_files'])) {
+            respond(422,['ok'=>false,'error'=>['code'=>'PROJECT_CONFIG_INVALID','message'=>'Project config must include project.name, project.folder and generation.prompt_files.']]);
         }
         $jobId=sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',random_int(0,65535),random_int(0,65535),random_int(0,65535),random_int(16384,20479),random_int(32768,49151),random_int(0,65535),random_int(0,65535),random_int(0,65535));
         $q=$pdo->prepare('INSERT INTO jobs(id,project_id,created_by,type,mode,format,language,status,input_json) VALUES(?,?,?,?,?,?,?,"queued",?)');
