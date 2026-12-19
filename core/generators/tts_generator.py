@@ -10,6 +10,7 @@ import wave
 import struct
 
 from google import genai
+from google.genai import types
 from pydub import AudioSegment
 from core.utils.config_loader import ProjectConfig
 
@@ -104,72 +105,83 @@ async def _synthesize_gemini_tts_async(
     speed: float = 1.0
 ) -> float:
     """
-    Synthesize text using Gemini 2.5 Flash Text-to-Speech API.
-    Returns duration in seconds.
-    
-    Uses google-genai SDK with proper TTS configuration.
+    Synthesize real speech with Gemini 2.5 Flash TTS.
+    The API returns 24 kHz, mono, 16-bit PCM for this model.
+    A silent placeholder is never treated as a successful TTS result.
     """
-    try:
-        # Create client with API key
-        client = genai.Client(api_key=api_key)
-        
-        # Create output directory
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        
-        logger.info(f"🔷 Sending TTS request: {len(text)} chars")
-        
-        # Call Gemini 2.5 Flash with text-to-speech
-        # Using audio output from content generation
-        max_retries = 3
-        for attempt in range(max_retries):
-            try:
-                # Try with audio modality (if supported)
-                response = client.models.generate_content(
-                    model="gemini-2.5-flash",
-                    contents=text  # Can pass text directly
-                )
-                
-                # Check if response has audio attribute
-                if hasattr(response, 'audio') and response.audio:
-                    audio_data = response.audio
-                    duration = _convert_mp3_to_wav(audio_data, output_path)
-                    logger.info(f"✅ Gemini TTS synthesized: {len(text)} chars -> {output_path}")
-                    return duration
-            except Exception as e:
-                # Check for quota error (429)
-                error_msg = str(e).lower()
-                if "429" in error_msg or "quota" in error_msg or "resource_exhausted" in error_msg:
-                    if attempt < max_retries - 1:
-                        wait_time = (attempt + 1) * 20  # 20s, 40s (increased wait time)
-                        logger.warning(f"⏳ Quota exceeded (429). Retrying in {wait_time}s... (Attempt {attempt+1}/{max_retries})")
-                        await asyncio.sleep(wait_time)
-                        continue
-                
-                logger.warning(f"⚠️ Audio generation attempt {attempt+1} failed: {e}")
-        
-        # Fallback: estimate duration based on text length
-        # Average Russian speech rate: ~150 words per minute
-        word_count = len(text.split())
-        estimated_duration = max((word_count / 150) * 60 / speed, 1.0)
-        
-        # Create silent placeholder (ensures compatibility with video renderer)
-        logger.info(f"🔂 Using estimated duration: {estimated_duration:.1f}s")
-        _create_silent_wav(output_path, estimated_duration)
-        
-        logger.warning(f"⚠️ Gemini TTS returned no audio, created silent placeholder")
-        return estimated_duration
-            
-    except Exception as e:
-        logger.error(f"❌ Gemini TTS error: {e}")
-        # Create silent fallback to avoid downstream errors
+    if not text.strip():
+        raise ValueError("TTS text is empty")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    client = genai.Client(api_key=api_key)
+    max_retries = 3
+    last_error: Exception | None = None
+
+    for attempt in range(max_retries):
         try:
-            logger.warning(f"⚠️ Creating fallback silent audio...")
-            word_count = len(text.split())
-            fallback_duration = max((word_count / 150) * 60 / speed, 1.0)
-            _create_silent_wav(output_path, fallback_duration)
-            return fallback_duration
-        except:
-            raise RuntimeError(f"TTS synthesis completely failed: {e}") from e
+            response = client.models.generate_content(
+                model="gemini-2.5-flash-tts",
+                contents=text,
+                config=types.GenerateContentConfig(
+                    response_modalities=["AUDIO"],
+                    speech_config=types.SpeechConfig(
+                        language_code="ru-RU",
+                        voice_config=types.VoiceConfig(
+                            prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                                voice_name="Kore"
+                            )
+                        ),
+                    ),
+                ),
+            )
+
+            candidates = getattr(response, "candidates", None) or []
+            if not candidates or not getattr(candidates[0], "content", None):
+                raise RuntimeError("Gemini TTS returned no candidates")
+            parts = getattr(candidates[0].content, "parts", None) or []
+            audio_data = None
+            for part in parts:
+                inline_data = getattr(part, "inline_data", None)
+                if inline_data and getattr(inline_data, "data", None):
+                    audio_data = inline_data.data
+                    break
+            if not audio_data:
+                raise RuntimeError("Gemini TTS response contains no audio data")
+
+            # Some SDK/model combinations may return a complete WAV file;
+            # Gemini 2.5 Flash TTS normally returns headerless PCM.
+            if audio_data[:4] == b"RIFF":
+                output_path.write_bytes(audio_data)
+            else:
+                with wave.open(str(output_path), "wb") as wav_file:
+                    wav_file.setnchannels(OUTPUT_CHANNELS)
+                    wav_file.setsampwidth(2)
+                    wav_file.setframerate(24000)
+                    wav_file.writeframes(audio_data)
+
+            with wave.open(str(output_path), "rb") as wav_file:
+                frames = wav_file.readframes(wav_file.getnframes())
+                if not frames or not any(frames):
+                    raise RuntimeError("Gemini TTS returned silent audio")
+                duration = wav_file.getnframes() / float(wav_file.getframerate())
+
+            logger.info("Gemini TTS generated real speech: %s (%.1fs)", output_path, duration)
+            return duration
+
+        except Exception as exc:
+            last_error = exc
+            message = str(exc).lower()
+            is_quota = "429" in message or "quota" in message or "resource_exhausted" in message
+            if is_quota and attempt < max_retries - 1:
+                wait_time = (attempt + 1) * 20
+                logger.warning("Gemini TTS quota limit; retrying in %ss", wait_time)
+                await asyncio.sleep(wait_time)
+                continue
+            logger.exception("Gemini TTS attempt %s/%s failed", attempt + 1, max_retries)
+            if attempt < max_retries - 1 and not is_quota:
+                await asyncio.sleep(2 * (attempt + 1))
+
+    raise RuntimeError(f"Gemini TTS failed; no silent audio was substituted: {last_error}") from last_error
 
 
 async def _synthesize_shorts_async(
