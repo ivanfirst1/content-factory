@@ -35,22 +35,22 @@ if ($method === 'POST' && preg_match('#^/worker/jobs/([a-f0-9-]{36})/asset$#i', 
         $copied = stream_copy_to_stream($in, $out, $maxBytes + 1);
         fclose($in); fclose($out);
         if ($copied === false || $copied !== $contentLength || $copied > $maxBytes) {
-            respond(400, ['ok'=>false,'error'=>['code'=>'UPLOAD_LENGTH_MISMATCH','message'=>'Uploaded file size does not match Content-Length.']]);
+            @unlink($tmp); respond(400, ['ok'=>false,'error'=>['code'=>'UPLOAD_LENGTH_MISMATCH','message'=>'Uploaded file size does not match Content-Length.']]);
         }
         $actualHash = hash_file('sha256', $tmp);
         $canonical = $timestamp . "\nPOST\n" . $path . "\n" . $actualHash . "\n";
         $expected = hash_hmac('sha256', $canonical, $secret);
         if (!hash_equals($claimedHash, $actualHash) || !hash_equals($expected, $signature)) {
-            respond(401, ['ok'=>false,'error'=>['code'=>'BAD_SIGNATURE','message'=>'Upload signature or checksum is invalid.']]);
+            @unlink($tmp); respond(401, ['ok'=>false,'error'=>['code'=>'BAD_SIGNATURE','message'=>'Upload signature or checksum is invalid.']]);
         }
         $fh = fopen($tmp, 'rb');
         if ($fh === false) throw new RuntimeException('Could not inspect uploaded video.');
         fseek($fh, 4); $ftyp = fread($fh, 4); fclose($fh);
-        if ($ftyp !== 'ftyp') respond(415, ['ok'=>false,'error'=>['code'=>'INVALID_MEDIA','message'=>'Only MP4 video files are accepted.']]);
+        if ($ftyp !== 'ftyp') @unlink($tmp); respond(415, ['ok'=>false,'error'=>['code'=>'INVALID_MEDIA','message'=>'Only MP4 video files are accepted.']]);
 
         $q = $pdo->prepare('SELECT id FROM jobs WHERE id=? LIMIT 1');
         $q->execute([$jobId]);
-        if (!$q->fetch()) respond(404, ['ok'=>false,'error'=>['code'=>'JOB_NOT_FOUND','message'=>'Job not found.']]);
+        if (!$q->fetch()) { @unlink($tmp); respond(404, ['ok'=>false,'error'=>['code'=>'JOB_NOT_FOUND','message'=>'Job not found.']]); }
 
         $existing = $pdo->prepare("SELECT id,sha256,relative_path FROM assets WHERE job_id=? AND kind='video' ORDER BY id DESC LIMIT 1");
         $existing->execute([$jobId]);
@@ -59,7 +59,7 @@ if ($method === 'POST' && preg_match('#^/worker/jobs/([a-f0-9-]{36})/asset$#i', 
             if (hash_equals((string)$asset['sha256'], $actualHash)) {
                 @unlink($tmp); respond(200, ['ok'=>true,'duplicate'=>true,'asset'=>['id'=>(int)$asset['id'],'sha256'=>$actualHash,'relative_path'=>$asset['relative_path'],'download_url'=>'/api/v1/assets/'.(int)$asset['id'].'/download']]);
             }
-            respond(409, ['ok'=>false,'error'=>['code'=>'ASSET_ALREADY_EXISTS','message'=>'A different video is already registered for this job.']]);
+            @unlink($tmp); respond(409, ['ok'=>false,'error'=>['code'=>'ASSET_ALREADY_EXISTS','message'=>'A different video is already registered for this job.']]);
         }
 
         $root = dirname(__DIR__, 3) . '/private/storage/content-factory';
