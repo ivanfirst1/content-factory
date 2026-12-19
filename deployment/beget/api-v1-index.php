@@ -172,6 +172,29 @@ try {
     $user=requireAuth($pdo);
     if ($method !== 'GET') requireCsrf();
 
+    if (preg_match('#^/assets/([0-9]+)/download$#', $route, $assetMatch) && $method === 'GET') {
+        $q = $pdo->prepare(
+            "SELECT a.filename,a.relative_path,a.mime_type,a.size_bytes FROM assets a ".
+            "INNER JOIN jobs j ON j.id=a.job_id INNER JOIN projects p ON p.id=j.project_id ".
+            "WHERE a.id=? AND a.status='ready' AND p.owner_id=? LIMIT 1"
+        );
+        $q->execute([(int)$assetMatch[1], (int)$user['id']]);
+        $asset = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$asset) respond(404, ['ok'=>false,'error'=>['code'=>'ASSET_NOT_FOUND','message'=>'Asset not found.']]);
+        $storageRoot = realpath(dirname(__DIR__, 3) . '/private/storage/content-factory');
+        $filePath = $storageRoot ? realpath($storageRoot . '/' . ltrim((string)$asset['relative_path'], '/')) : false;
+        if (!$storageRoot || !$filePath || strpos($filePath, $storageRoot . DIRECTORY_SEPARATOR) !== 0 || !is_file($filePath)) {
+            respond(404, ['ok'=>false,'error'=>['code'=>'ASSET_FILE_NOT_FOUND','message'=>'Stored media file is unavailable.']]);
+        }
+        $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', (string)$asset['filename']) ?: 'video.mp4';
+        header('Content-Type: ' . ((string)$asset['mime_type'] ?: 'application/octet-stream'));
+        header('Content-Length: ' . (string)filesize($filePath));
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('X-Content-Type-Options: nosniff');
+        readfile($filePath);
+        exit;
+    }
+
     if ($route === '/projects' && $method === 'GET') {
         $q=$pdo->prepare('SELECT id,name,slug,mode,description,status,created_at,updated_at FROM projects WHERE owner_id=? ORDER BY updated_at DESC'); $q->execute([$user['id']]); respond(200,['ok'=>true,'items'=>$q->fetchAll()]);
     }
