@@ -20,7 +20,7 @@ The runner now receives only a job UUID as a workflow input. Project configurati
 
 ## Job payload
 
-The worker route returns the saved job fields and the project's `config_json`. The project config must include `project.name`, `project.folder` (an existing folder under `projects/`) and `generation.prompt_files` pointing to files that exist in that folder. The runner maps content type separately from orientation: shorts + VERTICAL, long_form + HORIZONTAL, ad + ad. Unsupported combinations fail rather than being guessed. This workflow currently produces one video per job; `days` must be 1.
+The worker route returns the saved job fields and the project's `config_json`. The project config must include `project.name`, `project.folder` (an existing folder under `projects/`) and `generation.prompt_files` pointing to files that exist in that folder. The runner maps content type separately from orientation: shorts + VERTICAL, long_form + HORIZONTAL, ad + ad. Unsupported combinations fail rather than being guessed. This workflow currently produces one video per job; `days` must be 1. TTS uses the `gemini-2.5-flash-tts` model with an explicit AUDIO response and writes returned PCM to WAV. If Google returns no audio or only silence, the job fails; the pipeline does not substitute a silent placeholder.
 
 ## Important existing generator constraint
 
@@ -28,4 +28,4 @@ The current script generator reads configured prompt files from `projects/{proje
 
 ## Safety
 
-No SQL migration is required by this integrated candidate: webhook idempotency uses the existing unique `event_key` plus the existing `event_type` and `processed_at` columns. The callback verifies the job and updates it in one transaction. No live dispatch or production deployment is performed by this branch.
+No SQL migration is required by this integrated candidate: webhook idempotency uses the existing unique `event_key` plus the existing `event_type` and `processed_at` columns. The callback verifies the job and updates it in one transaction. The workflow file must be present on the repository's default branch before GitHub accepts `workflow_dispatch`; the `ref` supplied by Beget then selects the code revision to run. Merge the workflow through the normal PR chain before enabling dispatch. No live dispatch or production deployment is performed by this branch.
