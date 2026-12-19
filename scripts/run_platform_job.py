@@ -43,8 +43,8 @@ def main():
     if fmt not in ALLOWED_FORMATS: raise ValueError("Unsupported format.")
     date.fromisoformat(target_date)
 
-    callback(job_id, "running")
     try:
+        callback(job_id, "running")
         from core.utils.config_loader import ProjectConfig
         from core.generators import script_generator, tts_generator, video_renderer
         config_path = Path("projects") / project / "config.yaml"
