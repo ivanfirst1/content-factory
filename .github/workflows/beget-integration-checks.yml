@@ -27,6 +27,7 @@ jobs:
           php -l deployment/beget/api-v1-index.php
           php -l deployment/beget/github_actions_dispatch.php
           php -l deployment/beget/worker_payload_handler.php
+          php -l deployment/beget/worker_asset_upload_handler.php
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
