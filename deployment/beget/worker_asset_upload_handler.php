@@ -46,7 +46,7 @@ if ($method === 'POST' && preg_match('#^/worker/jobs/([a-f0-9-]{36})/asset$#i', 
         $fh = fopen($tmp, 'rb');
         if ($fh === false) throw new RuntimeException('Could not inspect uploaded video.');
         fseek($fh, 4); $ftyp = fread($fh, 4); fclose($fh);
-        if ($ftyp !== 'ftyp') @unlink($tmp); respond(415, ['ok'=>false,'error'=>['code'=>'INVALID_MEDIA','message'=>'Only MP4 video files are accepted.']]);
+        if ($ftyp !== 'ftyp') { @unlink($tmp); respond(415, ['ok'=>false,'error'=>['code'=>'INVALID_MEDIA','message'=>'Only MP4 video files are accepted.']]); }
 
         $q = $pdo->prepare('SELECT id FROM jobs WHERE id=? LIMIT 1');
         $q->execute([$jobId]);
