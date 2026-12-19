@@ -12,6 +12,22 @@ from core.utils.model_router import get_router
 
 logger = logging.getLogger(__name__)
 
+def _append_job_context(prompt: str, config: ProjectConfig) -> str:
+    """Apply explicit per-job topic/options to every script-generation prompt."""
+    context = config.generation.get("job_context", {})
+    if not context:
+        return prompt
+    topic = str(context.get("topic", "") or "").strip()
+    options = context.get("options", {})
+    lines = ["\n\n**ПАРАМЕТРЫ ЭТОЙ ЗАДАЧИ**"]
+    if topic:
+        lines.append(f"Тема, которой нужно придерживаться: {topic}")
+    if isinstance(options, dict) and options:
+        lines.append("Дополнительные требования: " + json.dumps(options, ensure_ascii=False))
+    lines.append("Соблюдай эти параметры при создании сценария. Не подменяй тему общим шаблонным содержанием.")
+    return prompt + "\n".join(lines)
+
+
 # ==================== LENGTH VALIDATION CONSTANTS ====================
 
 MIN_SCRIPT_LENGTH = {
@@ -221,7 +237,7 @@ def generate_short(config: ProjectConfig, target_date: str = None, **kwargs) -> 
         logger.info(f"\n🔄 Attempt {attempt}/{MAX_LENGTH_ATTEMPTS} to generate shorts script")
         
         # Build prompt
-        prompt = _build_horoscope_prompt(config, target_date, "shorts", prompt_template)
+        prompt = _append_job_context(_build_horoscope_prompt(config, target_date, "shorts", prompt_template), config)
         
         try:
             # Generate with ModelRouter (automatic fallback + retry)
@@ -344,7 +360,7 @@ def generate_long_form(config: ProjectConfig, target_date: str = None, **kwargs)
     router = get_router(api_key)
     
     # Build prompt
-    prompt = _build_horoscope_prompt(config, target_date, "long_form", prompt_template)
+    prompt = _append_job_context(_build_horoscope_prompt(config, target_date, "long_form", prompt_template), config)
     
     # Generate
     script_dict = router.generate_json(task="script", prompt=prompt)
@@ -404,7 +420,7 @@ def generate_ad(config: ProjectConfig, product_id: str = None, target_date: str 
     router = get_router(api_key)
     
     # Build prompt
-    prompt = _build_horoscope_prompt(config, target_date, "ad", prompt_template)
+    prompt = _append_job_context(_build_horoscope_prompt(config, target_date, "ad", prompt_template), config)
     if product_id:
         prompt += f"\n\n**Product ID:** {product_id}"
     
