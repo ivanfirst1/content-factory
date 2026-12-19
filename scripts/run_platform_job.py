@@ -25,7 +25,7 @@ def upload_video(job_id, video_path):
     with open(video_path,"rb") as f:
         for chunk in iter(lambda:f.read(1024*1024),b""): digest.update(chunk)
     sha=digest.hexdigest(); ts=str(int(time.time()))
-    canonical=f"{ts}\\nPOST\\n{path}\\n{sha}\\n"
+    canonical=f"{ts}\nPOST\n{path}\n{sha}\n"
     sig=hmac.new(SECRET.encode(),canonical.encode(),hashlib.sha256).hexdigest()
     parsed=urlsplit(BASE)
     conn=(http.client.HTTPSConnection(parsed.hostname,parsed.port or 443,timeout=120)
