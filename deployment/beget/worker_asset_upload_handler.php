@@ -48,9 +48,14 @@ if ($method === 'POST' && preg_match('#^/worker/jobs/([a-f0-9-]{36})/asset$#i', 
         fseek($fh, 4); $ftyp = fread($fh, 4); fclose($fh);
         if ($ftyp !== 'ftyp') { @unlink($tmp); respond(415, ['ok'=>false,'error'=>['code'=>'INVALID_MEDIA','message'=>'Only MP4 video files are accepted.']]); }
 
-        $q = $pdo->prepare('SELECT id FROM jobs WHERE id=? LIMIT 1');
+        $q = $pdo->prepare('SELECT id,status FROM jobs WHERE id=? LIMIT 1');
         $q->execute([$jobId]);
-        if (!$q->fetch()) { @unlink($tmp); respond(404, ['ok'=>false,'error'=>['code'=>'JOB_NOT_FOUND','message'=>'Job not found.']]); }
+        $job = $q->fetch(PDO::FETCH_ASSOC);
+        if (!$job) { @unlink($tmp); respond(404, ['ok'=>false,'error'=>['code'=>'JOB_NOT_FOUND','message'=>'Job not found.']]); }
+        if (!in_array($job['status'], ['dispatching','running'], true)) {
+            @unlink($tmp);
+            respond(409, ['ok'=>false,'error'=>['code'=>'JOB_NOT_ACTIVE','message'=>'Video upload is accepted only while the job is running.']]);
+        }
 
         $existing = $pdo->prepare("SELECT id,sha256,relative_path FROM assets WHERE job_id=? AND kind='video' ORDER BY id DESC LIMIT 1");
         $existing->execute([$jobId]);
