@@ -7,6 +7,7 @@ declare(strict_types=1);
  * Signature: HMAC-SHA256(timestamp + "\nPOST\n" + path + "\n" + sha256 + "\n").
  */
 if ($method === 'POST' && preg_match('#^/worker/jobs/([a-f0-9-]{36})/asset$#i', $route, $m)) {
+    @set_time_limit(0);
     $jobId = strtolower($m[1]);
     $secret = (string)($config['security']['github_webhook_secret'] ?? '');
     $timestamp = (string)($_SERVER['HTTP_X_CF_TIMESTAMP'] ?? '');
