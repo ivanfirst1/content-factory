@@ -30,7 +30,9 @@ function respond(int $status, array $payload): never {
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
-$GLOBALS['cf_raw_body'] = file_get_contents('php://input') ?: '';
+$requestPathForBody = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
+$isRawWorkerUpload = preg_match('#^/api/v1/worker/jobs/[a-f0-9-]{36}/asset$#i', $requestPathForBody) === 1;
+$GLOBALS['cf_raw_body'] = $isRawWorkerUpload ? '' : (file_get_contents('php://input') ?: '');
 function body(): array {
     $raw = $GLOBALS['cf_raw_body'] ?? '';
     if ($raw === '') return [];
