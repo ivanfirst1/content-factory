@@ -19,6 +19,8 @@ def _append_job_context(prompt: str, config: ProjectConfig) -> str:
         return prompt
     topic = str(context.get("topic", "") or "").strip()
     options = context.get("options", {})
+    if hasattr(options, "to_dict"):
+        options = options.to_dict()
     lines = ["\n\n**ПАРАМЕТРЫ ЭТОЙ ЗАДАЧИ**"]
     if topic:
         lines.append(f"Тема, которой нужно придерживаться: {topic}")
